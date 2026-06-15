@@ -162,7 +162,7 @@
   <div class="sheet" id="sheet"></div>
 </div>
 
-<script src="data/news.js"></script>
+<script src="data/index.js"></script>
 <script>
   const SECTION = {
     "スポーツ":"スポーツ面","エンタメ":"文化・芸能面","おでかけ":"暮らし面",
@@ -170,27 +170,59 @@
     "社会":"社会面","テック":"科学・技術面","天気":"気象","コラム":"コラム"
   };
   const TONE = { bright:"明朝", neutral:"", serious:"※取扱注意" };
-  const WEEK_NUM = (window.NEWS_DATA || []).length;
+  const INDEX = window.NEWS_INDEX || [];        // 軽い索引（サイドバーはこれだけ）
+  const WEEK_NUM = INDEX.length;
+  window.ISSUES = window.ISSUES || {};          // 読み込み済みの各号をキャッシュ
 
-  let currentDate = (window.NEWS_DATA[0] || {}).date;
+  let currentDate = (INDEX[0] || {}).date;
   let currentFilter = "ALL";
+  let loading = false;
 
   function jpDate(iso) {
     const [y,m,d] = iso.split("-");
     return `${y}年${parseInt(m)}月${parseInt(d)}日`;
   }
 
+  // その日の号(data/<date>.js)を必要になったら初めて読み込む（file://でも動くよう script差し込み）
+  function loadIssue(date, cb) {
+    if (window.ISSUES[date]) { cb(null); return; }      // キャッシュ済み
+    const s = document.createElement("script");
+    s.src = "data/" + date + ".js";
+    s.onload = () => cb(window.ISSUES[date] ? null : new Error("空の号"));
+    s.onerror = () => cb(new Error("読み込み失敗: " + s.src));
+    document.head.appendChild(s);
+  }
+
   function renderArchive() {
     const ul = document.getElementById("datelist");
     ul.innerHTML = "";
-    window.NEWS_DATA.forEach((day, i) => {
+    INDEX.forEach((meta, i) => {
       const li = document.createElement("li");
       const a = document.createElement("a");
-      a.className = day.date === currentDate ? "active" : "";
-      a.innerHTML = `第${WEEK_NUM - i}号<br>${day.date}<span class="wd">（${day.weekday}）</span>` +
-                    `<span class="cnt">${day.items.length}面</span>`;
-      a.onclick = () => { currentDate = day.date; currentFilter = "ALL"; render(); };
+      a.className = meta.date === currentDate ? "active" : "";
+      a.innerHTML = `第${WEEK_NUM - i}号<br>${meta.date}<span class="wd">（${meta.weekday}）</span>` +
+                    `<span class="cnt">${meta.count}面</span>`;
+      a.onclick = () => selectDate(meta.date);
       li.appendChild(a); ul.appendChild(li);
+    });
+  }
+
+  // 日付選択 → 必要なら遅延ロード → 描画
+  function selectDate(date) {
+    currentDate = date; currentFilter = "ALL";
+    renderArchive();
+    if (window.ISSUES[date]) { render(); return; }
+    loading = true;
+    document.getElementById("sheet").innerHTML =
+      '<p style="padding:40px;text-align:center;color:#6f675a">― ' + date + ' の紙面を刷っています… ―</p>';
+    loadIssue(date, (err) => {
+      loading = false;
+      if (err) {
+        document.getElementById("sheet").innerHTML =
+          '<p style="padding:40px;text-align:center;color:#7a1f1f">この号は読み込めませんでした（' + date + '.js）。</p>';
+        return;
+      }
+      render();
     });
   }
 
@@ -212,10 +244,10 @@
   function render() {
     renderArchive();
     const sheet = document.getElementById("sheet");
-    const day = window.NEWS_DATA.find(d => d.date === currentDate);
+    const day = window.ISSUES[currentDate];
     if (!day) { sheet.innerHTML = "<p>本日の紙面はお休みです。</p>"; return; }
 
-    const idx = WEEK_NUM - window.NEWS_DATA.indexOf(day);
+    const idx = WEEK_NUM - INDEX.findIndex(m => m.date === currentDate);
     const cats = ["ALL", ...Array.from(new Set(day.items.map(i=>i.cat)))];
     const ixBar = cats.map(c =>
       `<span class="ix ${c===currentFilter?"active":""}" data-cat="${c}">${c==="ALL"?"総合":SECTION[c]||c}</span>`).join("");
@@ -258,7 +290,11 @@
       ix.onclick = () => { currentFilter = ix.dataset.cat; render(); });
   }
 
-  render();
+  // 起動：索引を出し、最新号を遅延ロードして表示
+  renderArchive();
+  if (currentDate) selectDate(currentDate);
+  else document.getElementById("sheet").innerHTML =
+    '<p style="padding:40px;text-align:center">まだ発行された号がありません。</p>';
 </script>
 </body>
 </html>
