@@ -3,5 +3,5 @@
 // 新しい号ほど配列の先頭に置く。1行追加するだけでバックナンバーに並ぶ。
 // { date, weekday, count(本数), lead(トップ記事の見出し) }
 window.NEWS_INDEX = [
-  { date: "2026-06-15", weekday: "日", count: 13, lead: "W杯 日本×オランダ、2-2の劇的ドロー" }
+  { date: "2026-06-15", weekday: "日", count: 97, lead: "W杯 日本×オランダ、2-2の劇的ドロー" }
 ];
